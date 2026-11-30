@@ -29,6 +29,8 @@ npx wrangler secret put AGENCY_EMAILS           # comma-separated; these users s
 # optional: OTEL_EXPORTER_URL, OTEL_EXPORTER_HEADERS, AIG_UNIFIED_BILLING=true (if AI Gateway pays providers)
 ```
 
+To also send run traces to LangSmith, follow [langsmith.md](langsmith.md).
+
 For Cloudflare Observability → OpenTelemetry, Grafana and Prometheus, follow [observability-pi5.md](observability-pi5.md). It includes an ARM64 stack with Tempo/Loki on NVMe, native logs/traces destinations, and a secure HTTPS path to a Pi-hosted Collector. Add existing account destination names to `observability.logs.destinations` and `observability.traces.destinations` before redeploying to activate native export. Optional custom Workflow spans also support `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` and `OTEL_EXPORTER_OTLP_HEADERS` alongside the original settings above.
 
 Model ids are plain vars in wrangler.jsonc (`OPENAI_MODEL`, `ANTHROPIC_MODEL`, `GEMINI_MODEL`, `PERPLEXITY_MODEL`, `JUDGE_MODEL`). Check them against each provider's current model list. Token prices for cost estimates live in KV key `pricing` (see `src/engines/registry.ts`).

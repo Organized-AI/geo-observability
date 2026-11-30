@@ -10,6 +10,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Live progress for a running pass in the portal.
 - A project harness (`harness/`) for operators: status, credentials kept outside the repo, Cloudflare token and device checks.
 - Configuration for an optional monitoring stack on a Raspberry Pi 5 (`CONFIG/observability/`).
+- Optional LangSmith tracing: with a LangSmith API key set, each run, its assistant call and its judge call appear as one trace in a LangSmith project. Prompt and answer text is sent only when `LANGSMITH_CAPTURE_CONTENT` is `true`.
 
 ## [1.6.0] - 2026-11-26
 

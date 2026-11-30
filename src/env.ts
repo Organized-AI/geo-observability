@@ -54,6 +54,10 @@ export interface Env {
   OTEL_EXPORTER_OTLP_HEADERS?: string; // comma-separated, percent-encoded key=value pairs
   OTEL_EXPORTER_OTLP_TIMEOUT?: string; // milliseconds, default 2000, bounded to 250..5000
   OTEL_SERVICE_NAME?: string;
+  LANGSMITH_API_KEY?: string; // set to also send run, engine and judge spans to LangSmith
+  LANGSMITH_PROJECT?: string; // LangSmith project name, default "geo-observability"
+  LANGSMITH_ENDPOINT?: string; // LangSmith API URL, default https://api.smith.langchain.com (EU: https://eu.api.smith.langchain.com)
+  LANGSMITH_CAPTURE_CONTENT?: string; // "true" to include prompt, answer and judge text; ids, models, tokens and cost always go
   STRIPE_SECRET_KEY?: string; // sk_test_… until live billing is approved
   STRIPE_WEBHOOK_SECRET?: string; // whsec_… for /webhooks/stripe
   STRIPE_BILLING_CONFIG?: string; // JSON from scripts/stripe-setup.mjs (price and meter ids)

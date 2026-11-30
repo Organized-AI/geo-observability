@@ -7,7 +7,7 @@ import { TenantDB, type PromptRow } from "../lib/db";
 import { canonicalUrl, domainOf, hourKey, newId, nowIso, parseJson, pathOf } from "../lib/util";
 import { loadBrands, type BrandInfo } from "../metrics/report";
 import { billingAllowsRuns, recordUsage } from "../billing/hooks";
-import { exportRunSpan } from "../lib/otel";
+import { exportJudgeSpan, exportRunSpan, langsmithCapturesContent, telemetryEnabled } from "../lib/otel";
 
 /** The part of an engine answer a Workflow step returns (the raw provider body stays in R2). */
 export interface StoredAnswer extends Omit<EngineAnswer, "raw"> {
@@ -106,11 +106,19 @@ export async function score(env: Env, job: RunJob, answer: StoredAnswer, brandsI
   if (answer.channel === "stub") return { mentions, judge: null, judgeMode: "rules" };
   const own = brands.find((b) => b.isOwn) ?? null;
   const profile = await tdb.first<{ facts: string | null }>("SELECT facts FROM brand_profiles WHERE tenant_id = ?1 AND project_id = ?2", job.projectId);
+  const judgeStartedAt = Date.now();
   const judge = await runJudge(env, answer.text, brands.map((b) => b.name), own?.name ?? null, parseJson<string[]>(profile?.facts, []), {
     tenant: job.tenantId,
     project: job.projectId,
     run: job.runId,
   });
+  if (telemetryEnabled(env)) {
+    const text = langsmithCapturesContent(env);
+    await exportJudgeSpan(env, job, {
+      mode: judge ? "llm" : "rules", startedAt: judgeStartedAt, finishedAt: Date.now(),
+      input: text ? answer.text : undefined, output: text && judge ? JSON.stringify(judge) : undefined,
+    });
+  }
   if (judge) {
     for (const m of mentions) {
       const s = judge.sentiments.find((x) => x.brand.toLowerCase() === m.brandName.toLowerCase());

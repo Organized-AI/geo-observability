@@ -19,3 +19,7 @@ STRIPE_BILLING_CONFIG=
 # OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces
 # OTEL_EXPORTER_HEADERS={"Authorization":"Bearer <your-local-collector-token>"}
 # OTEL_EXPORTER_OTLP_TIMEOUT=2000
+# LangSmith (optional): also send run, engine and judge spans to a LangSmith project. See DOCUMENTATION/langsmith.md.
+# LANGSMITH_API_KEY=<your-langsmith-api-key>
+# LANGSMITH_PROJECT=geo-observability-dev
+# LANGSMITH_CAPTURE_CONTENT=true
