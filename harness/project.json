@@ -674,6 +674,14 @@
       ]
     },
     {
+      "key": "langsmith/api-key",
+      "label": "LangSmith API key",
+      "kind": "secret",
+      "project": "geo-observability",
+      "purpose": "Worker secret LANGSMITH_API_KEY: sends run, engine and judge spans to a LangSmith project",
+      "storage": "harness store (keychain)"
+    },
+    {
       "key": "otel/ingest-token",
       "label": "OTLP ingest bearer token",
       "kind": "bearer",

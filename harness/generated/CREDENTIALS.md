@@ -11,6 +11,7 @@
 | `cloudflare/geo-observability/readonly` | api_token | no | harness store | Agent and dashboard reads without write access |
 | `cloudflare/geo-observability/ci` | api_token | no | harness store + GitHub repository secret | GitHub Actions repository secret CLOUDFLARE_API_TOKEN |
 | `wrangler/oauth` | oauth | no | external: ~/.wrangler/config/default.toml | Local wrangler login. Has workers:write, d1:write, zone:read, secrets_store:write; lacks DNS write and Workers Observability. |
+| `langsmith/api-key` | secret | no | harness store (keychain) | Worker secret LANGSMITH_API_KEY: sends run, engine and judge spans to a LangSmith project |
 | `otel/ingest-token` | bearer | no | external: pi5-dev /opt/geo-observability/CONFIG/observability/.secrets/otel_ingest_token (mirror optional) | Authenticates Collector ingestion and the Worker OTEL_EXPORTER_HEADERS |
 | `otel/grafana-admin-password` | password | no | external: pi5-dev /opt/geo-observability/CONFIG/observability/.secrets/grafana_admin_password (mirror optional) | Grafana admin login on the Pi |
 | `cloudflare/tunnel-token` | api_token | no | external: pi5-dev /opt/geo-observability/CONFIG/observability/.secrets/cloudflare_tunnel_token | cloudflared connector for geo-observability-pi5 |

@@ -1,7 +1,7 @@
 import { env as rawEnv, SELF } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Env, RunJob } from "../src/env";
-import { exportRunOutcome, exportRunSpan } from "../src/lib/otel";
+import { exportJudgeSpan, exportRunOutcome, exportRunSpan } from "../src/lib/otel";
 import { askAndStore, markRun, persist, score } from "../src/workflows/pipeline";
 import { planPass } from "../src/workflows/scheduler";
 
@@ -140,5 +140,68 @@ describe("optional OpenTelemetry export", () => {
     await persist(enabled, run, stored, await score(env, run, stored));
     expect(await env.DB.prepare("SELECT status FROM runs WHERE id = ?1").bind(run.runId).first()).toEqual({ status: "done" });
     expect(await env.DB.prepare("SELECT meter, quantity FROM usage_events WHERE tenant_id = ?1").bind(tenant.id).first()).toEqual({ meter: "answers_run", quantity: 1 });
+  });
+});
+
+describe("optional LangSmith export", () => {
+  const langsmith = { ...env, ENVIRONMENT: "production", LANGSMITH_API_KEY: "lsv2_test_key" } as Env;
+  const spanOf = (request: { body: any }) => request.body.resourceSpans[0].scopeSpans[0].spans[0];
+  const value = (span: any, key: string) => span.attributes.find((a: any) => a.key === key)?.value.stringValue;
+  const header = (request: { init?: RequestInit }, name: string) => new Headers(request.init?.headers).get(name);
+
+  it("sends spans to the LangSmith OTLP address with the key and project, and no text by default", async () => {
+    const requests = capture();
+    await exportRunSpan(langsmith, job, answer, 42);
+    await exportJudgeSpan(langsmith, job, { mode: "llm", startedAt: 1, finishedAt: 2, input: answer.text, output: "{}" });
+    await exportRunOutcome(langsmith, job, "done", answer.engineStartedAt);
+    expect(requests.map((r) => r.url)).toEqual(Array(3).fill("https://api.smith.langchain.com/otel/v1/traces"));
+    expect(header(requests[0], "x-api-key")).toBe("lsv2_test_key");
+    expect(header(requests[0], "Langsmith-Project")).toBe("geo-observability");
+    const [engine, judge, root] = requests.map(spanOf);
+    expect(value(engine, "langsmith.span.kind")).toBe("llm");
+    expect(value(root, "langsmith.span.kind")).toBe("chain");
+    expect(value(engine, "langsmith.metadata.run_id")).toBe("run");
+    expect(judge).toMatchObject({ name: "judge", parentSpanId: root.spanId, traceId: root.traceId });
+    expect(engine.parentSpanId).toBe(root.spanId);
+    expect(judge.spanId).not.toBe(engine.spanId);
+    expect(JSON.stringify(requests.map((r) => r.body))).not.toMatch(/Private answer|Private prompt|private\.example/);
+  });
+
+  it("includes prompt, answer and judge text only when content capture is on, and never for the collector", async () => {
+    const requests = capture();
+    const both = { ...langsmith, LANGSMITH_CAPTURE_CONTENT: "true", LANGSMITH_PROJECT: "geo-staging", LANGSMITH_ENDPOINT: "https://eu.api.smith.langchain.com/", OTEL_EXPORTER_OTLP_ENDPOINT: "https://collector.example/otlp" } as Env;
+    await exportRunSpan(both, job, answer, 42);
+    await exportJudgeSpan(both, job, { mode: "llm", startedAt: 1, finishedAt: 2, input: answer.text, output: '{"sentiments":[]}' });
+    const collector = requests.filter((r) => r.url.startsWith("https://collector.example/"));
+    const sent = requests.filter((r) => r.url === "https://eu.api.smith.langchain.com/otel/v1/traces");
+    expect(collector).toHaveLength(2);
+    expect(sent).toHaveLength(2);
+    expect(header(sent[0], "Langsmith-Project")).toBe("geo-staging");
+    expect(value(spanOf(sent[0]), "gen_ai.prompt.0.content")).toBe(answer.prompt);
+    expect(value(spanOf(sent[0]), "gen_ai.completion.0.content")).toBe(answer.text);
+    expect(value(spanOf(sent[1]), "gen_ai.completion.0.content")).toBe('{"sentiments":[]}');
+    expect(JSON.stringify(collector.map((r) => r.body))).not.toMatch(/Private answer|Private prompt|langsmith\./);
+    expect(header(collector[0], "x-api-key")).toBeNull();
+  });
+
+  it("logs a LangSmith failure by name without the key, and keeps the collector export working", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const seen: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      seen.push(String(url));
+      return String(url).includes("smith.langchain.com") ? new Response("bad key lsv2_test_key", { status: 401 }) : Response.json({});
+    });
+    await expect(exportRunOutcome({ ...langsmith, OTEL_EXPORTER_OTLP_ENDPOINT: "https://collector.example/otlp" } as Env, job, "done", Date.now())).resolves.toBeUndefined();
+    expect(seen).toHaveLength(2);
+    expect(warn).toHaveBeenCalledWith("langsmith_export_failed", { reason: "http", status: 401 });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("lsv2_test_key");
+  });
+
+  it("refuses an insecure LangSmith endpoint in production", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const requests = capture();
+    await exportRunOutcome({ ...langsmith, LANGSMITH_ENDPOINT: "http://langsmith.internal" } as Env, job, "done", Date.now());
+    expect(requests).toHaveLength(0);
   });
 });
