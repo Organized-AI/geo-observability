@@ -22,7 +22,14 @@
     "run_worker_first": true
   },
 
-  "observability": { "enabled": true, "head_sampling_rate": 1 },
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": true, "persist": true, "destinations": [] },
+    "traces": { "enabled": true, "head_sampling_rate": 0.1, "persist": true, "destinations": [] }
+  },
+  // Add existing account-level destination names to logs/traces.destinations after the Pi tunnel is ready.
+  // See CONFIG/observability/cloudflare-observability.jsonc and DOCUMENTATION/observability-pi5.md.
 
   "vars": {
     "ENVIRONMENT": "production",
@@ -47,7 +54,9 @@
   // Sign-in email secrets: EMAIL_FROM (required), EMAIL_FROM_NAME, RESEND_API_KEY (fallback provider).
   // Secrets (wrangler secret put): CLOUDFLARE_ACCOUNT_ID, CF_AIG_TOKEN, OPENAI_API_KEY, ANTHROPIC_API_KEY,
   // GEMINI_API_KEY, PERPLEXITY_API_KEY, ACCESS_TEAM_DOMAIN, ACCESS_AUD, SHARE_LINK_SECRET, OTEL_EXPORTER_URL,
-  // OTEL_EXPORTER_HEADERS. Any engine without a key runs on the labelled stub engine.
+  // OTEL_EXPORTER_HEADERS. Standard alternatives: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT,
+  // OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_EXPORTER_OTLP_HEADERS; see DOCUMENTATION/observability-pi5.md.
+  // Any engine without a key runs on the labelled stub engine.
 
   "ai": { "binding": "AI" },
 

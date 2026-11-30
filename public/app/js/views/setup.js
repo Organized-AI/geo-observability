@@ -1,6 +1,7 @@
 // Setup: onboarding wizard for a new project, plus project settings, engines, countries and tracking.
 import { h, clear, fmt, badge, tabs, skeleton, errorBox, empty, toast, field, csv, icon, copyBtn, card, table, isNumber } from "../dom.js";
 import { api } from "../api.js";
+import { passProgress } from "../progress.js";
 import { viewIn, reveal } from "../anim.js";
 import { pageHead, load, brandsFor, dropBrands, channelBadge } from "./common.js";
 import { brandsManager } from "./competitors.js";
@@ -67,12 +68,12 @@ function progressPoller(ctx, pid, box, onDone) {
     try {
       const p = await api(`projects/${pid}/progress`, { quiet: true });
       errors = 0;
-      const total = p.total || 0, done = (p.done || 0) + (p.failed || 0);
-      const pct = total ? Math.min(100, Math.round((done / total) * 100)) : 0;
+      const { total, percent: pct, complete } = passProgress(p);
       bar.firstChild.style.width = `${pct}%`;
       bar.setAttribute("aria-valuenow", String(pct));
-      label.textContent = total ? `${fmt.int(p.done || 0)} of ${fmt.int(total)} answers collected${p.failed ? `, ${fmt.int(p.failed)} failed` : ""}${p.running ? `, ${fmt.int(p.running)} running` : ""}.` : polls > 10 ? "Waiting for the run to start…" : "Queuing answers…";
-      if (total && done >= total && !p.running) { label.textContent = `Done: ${fmt.int(p.done || 0)} answers collected${p.failed ? `, ${fmt.int(p.failed)} failed` : ""}.`; if (onDone) onDone(p); return; }
+      const outcomes = `${p.failed ? `, ${fmt.int(p.failed)} failed` : ""}${p.skipped ? `, ${fmt.int(p.skipped)} skipped` : ""}`;
+      label.textContent = total ? `${fmt.int(p.done || 0)} of ${fmt.int(total)} answers collected${outcomes}${p.running ? `, ${fmt.int(p.running)} running` : ""}.` : polls > 10 ? "Waiting for the run to start…" : "Queuing answers…";
+      if (complete) { label.textContent = `Done: ${fmt.int(p.done || 0)} answers collected${outcomes}.`; if (onDone) onDone(p); return; }
     } catch (err) {
       errors++;
       if (errors >= 3) label.textContent = `Can't read progress right now (${err.message}). Still checking…`;
@@ -288,7 +289,7 @@ function wizard(ctx, host, startProject) {
         try {
           await api(`projects/${project.id}/onboarding/finish`, { method: "POST" });
           project.onboarding_step = DONE;
-          await setStep(project.id, DONE);
+          await ctx.refreshProjects(project.id);
           const p = h("div", { class: "stack" });
           run.replaceWith(p);
           progressPoller(ctx, project.id, p, () => {

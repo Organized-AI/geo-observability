@@ -4,6 +4,13 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+
+- A demo pass at `/pass/`: a read-only key for the API and the MCP server with a fixed number of calls and an end date, with no sign-up.
+- Live progress for a running pass in the portal.
+- A project harness (`harness/`) for operators: status, credentials kept outside the repo, Cloudflare token and device checks.
+- Configuration for an optional monitoring stack on a Raspberry Pi 5 (`CONFIG/observability/`).
+
 ## [1.6.0] - 2026-11-26
 
 ### Added

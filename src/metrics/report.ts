@@ -279,8 +279,9 @@ export async function chats(
   const page = rows.slice(0, limit);
   const mentions = page.length
     ? await tdb.all<{ run_id: string; brand_id: string; brand_name: string; rank: number; sentiment: number }>(
-        `SELECT run_id, brand_id, brand_name, rank, sentiment FROM mentions WHERE tenant_id = ?1 AND run_id IN (${page.map((_, i) => `?${i + 2}`).join(",")}) ORDER BY rank`,
-        ...page.map((p) => p.id),
+        // A page can contain 200 runs; D1 allows only 100 bound parameters per statement.
+        "SELECT run_id, brand_id, brand_name, rank, sentiment FROM mentions WHERE tenant_id = ?1 AND run_id IN (SELECT value FROM json_each(?2)) ORDER BY rank",
+        JSON.stringify(page.map((p) => p.id)),
       )
     : [];
   return {

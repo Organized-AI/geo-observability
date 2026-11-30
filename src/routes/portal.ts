@@ -71,6 +71,7 @@ async function audit(s: Session, action: string, detail: unknown) {
 /** Agency staff create client workspaces. Mounted before the session middleware: an agency may have none yet. */
 export const tenantsApi = new Hono<{ Bindings: Env }>();
 tenantsApi.post("/", async (c) => {
+  assertSameOrigin(c.req.raw, c.env.APP_URL);
   const email = await agencyEmail(c.req.raw, c.env);
   if (!email) throw new HttpError(403, "forbidden", "Only agency staff can create workspaces");
   const b = await body<{ name?: string; slug?: string; email_domain?: string; plan?: string }>(c);
@@ -392,8 +393,9 @@ api.post("/projects/:pid/onboarding/finish", async (c) => {
   const p = await s.tdb.project(c.req.param("pid"));
   const active = await s.tdb.first<{ n: number }>("SELECT COUNT(*) AS n FROM prompts WHERE tenant_id = ?1 AND project_id = ?2 AND status = 'active'", p.id);
   if (!active?.n) throw new HttpError(400, "no_prompts", "Accept at least one prompt first.");
-  await s.tdb.run("UPDATE projects SET onboarding_step = 'done' WHERE tenant_id = ?1 AND id = ?2", p.id);
   const queued = await enqueuePass(c.env, s.tenant.id, p.id);
+  if (!queued) throw new HttpError(400, "no_jobs", "No answers can run. Check that the workspace is active and at least one engine is enabled.");
+  await s.tdb.run("UPDATE projects SET onboarding_step = 'done' WHERE tenant_id = ?1 AND id = ?2", p.id);
   await audit(s, "project.first_run", { id: p.id, queued });
   return c.json({ queued });
 });
@@ -408,7 +410,9 @@ api.post("/projects/:pid/run", async (c) => {
   const s = c.get("session");
   requireWrite(s);
   const p = await s.tdb.project(c.req.param("pid"));
-  return c.json({ queued: await enqueuePass(c.env, s.tenant.id, p.id) });
+  const queued = await enqueuePass(c.env, s.tenant.id, p.id);
+  if (!queued) throw new HttpError(400, "no_jobs", "No answers can run. Check that the workspace is active, with an active prompt and an enabled engine.");
+  return c.json({ queued });
 });
 
 // ------------------------------------------------------------------ topics
@@ -981,19 +985,35 @@ api.get("/projects/:pid/export/chats.csv", async (c) => {
   const s = c.get("session");
   const p = await s.tdb.project(c.req.param("pid"));
   const own = (await loadBrands(s.tdb, p.id)).find((b) => b.isOwn);
-  const res = await chats(s.tdb, p.id, parseFilters(new URL(c.req.url).searchParams), { ownBrandId: own?.id ?? null, limit: 200 });
-  const rows = res.items.map((i) => ({
-    date: i.run_date,
-    engine: i.engine,
-    country: i.country,
-    prompt: i.prompt,
-    channel: i.channel,
-    own_rank: i.mentions.find((m) => m.brand_id === own?.id)?.rank ?? "",
-    brands: i.mentions.map((m) => `${m.rank}. ${m.brand_name}`).join(" | "),
-    citations: i.citations_count,
-    excerpt: i.excerpt,
-  }));
-  return new Response(toCsv(rows, ["date", "engine", "country", "prompt", "channel", "own_rank", "brands", "citations", "excerpt"]), {
+  const filters = parseFilters(new URL(c.req.url).searchParams);
+  const page = (cursor?: string) => chats(s.tdb, p.id, filters, { ownBrandId: own?.id ?? null, limit: 200, cursor });
+  let result = await page();
+  const columns = ["date", "engine", "country", "prompt", "channel", "own_rank", "brands", "citations", "excerpt"];
+  const header = toCsv([], columns);
+  const encoder = new TextEncoder();
+  let first = true;
+  // Stream every page so exports neither stop at 200 answers nor accumulate the entire report in memory.
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      if (!first) result = await page(result.next_cursor!);
+      const rows = result.items.map((i) => ({
+        date: i.run_date,
+        engine: i.engine,
+        country: i.country,
+        prompt: i.prompt,
+        channel: i.channel,
+        own_rank: i.mentions.find((m) => m.brand_id === own?.id)?.rank ?? "",
+        brands: i.mentions.map((m) => `${m.rank}. ${m.brand_name}`).join(" | "),
+        citations: i.citations_count,
+        excerpt: i.excerpt,
+      }));
+      const csv = toCsv(rows, columns);
+      controller.enqueue(encoder.encode(first ? csv : csv.slice(header.length)));
+      first = false;
+      if (!result.next_cursor) controller.close();
+    },
+  });
+  return new Response(body, {
     headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="chats-${p.id}.csv"` },
   });
 });

@@ -13,6 +13,8 @@ You'll need:
 
 Replace `<your-host>` and `<read key>` in the examples below.
 
+If you do not have a workspace yet, [get a read-only demo pass](/pass/). Its MCP URL already contains the pass, so you can skip the key and header steps below.
+
 ## Claude Code
 
 Add the server from your terminal:

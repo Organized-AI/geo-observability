@@ -1,0 +1,51 @@
+groups:
+  - name: geo-monitoring
+    rules:
+      - alert: MonitoringTargetDown
+        expr: up == 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Monitoring target {{ $labels.job }} is unavailable"
+      - alert: PiDiskSpaceLow
+        expr: node_filesystem_avail_bytes{job="pi5",fstype=~"ext4|xfs|btrfs"} / node_filesystem_size_bytes{job="pi5",fstype=~"ext4|xfs|btrfs"} < 0.15
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "Less than 15% free on {{ $labels.mountpoint }}"
+      - alert: PiDiskWillFill
+        expr: predict_linear(node_filesystem_avail_bytes{job="pi5",fstype=~"ext4|xfs|btrfs"}[6h], 24 * 3600) < 0
+        for: 30m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.mountpoint }} may fill within a day"
+      - alert: PiMemoryPressure
+        expr: node_memory_MemAvailable_bytes{job="pi5"} / node_memory_MemTotal_bytes{job="pi5"} < 0.15
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: Pi has less than 15% memory available
+      - alert: PiTemperatureHigh
+        expr: node_thermal_zone_temp{job="pi5"} > 75
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: Pi temperature is above 75 C
+      - alert: GeoRunFailures
+        expr: sum(increase(geo_calls_total{span_name="geo.run",geo_outcome="failed",service_name!="geo-observability-smoke"}[30m])) > 0
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: At least one observed GEO run failed in the last 30 minutes
+      - alert: CollectorRefusingSpans
+        expr: sum(rate(otelcol_receiver_refused_spans[5m])) > 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: Collector is refusing spans; check memory and downstream capacity
+      - alert: CollectorQueueNearlyFull
+        expr: otelcol_exporter_queue_size / otelcol_exporter_queue_capacity > 0.8
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: Collector retry queue is more than 80% full

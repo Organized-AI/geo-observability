@@ -1,0 +1,30 @@
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+  external_labels:
+    monitoring_host: geo-pi5
+
+rule_files: [/etc/prometheus/alerts.yaml]
+
+scrape_configs:
+  - job_name: otel-spans
+    static_configs:
+      - targets: [otel-collector:8889]
+  - job_name: otel-collector
+    static_configs:
+      - targets: [otel-collector:8888]
+  - job_name: prometheus
+    static_configs:
+      - targets: [localhost:9090]
+  - job_name: tempo
+    static_configs:
+      - targets: [tempo:3200]
+  - job_name: grafana
+    static_configs:
+      - targets: [grafana:3000]
+  - job_name: loki
+    static_configs:
+      - targets: [loki:3100]
+  - job_name: pi5
+    static_configs:
+      - targets: [node-exporter:9100]

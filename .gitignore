@@ -8,3 +8,7 @@ node_modules/
 .DS_Store
 coverage/
 dist/
+CONFIG/observability/.env
+CONFIG/observability/.secrets/
+harness/.local/
+harness/site/.build/

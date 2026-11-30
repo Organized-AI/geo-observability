@@ -40,3 +40,4 @@ We'd rather you know this up front:
 - Setting up prompts? Read [Writing good prompts](/docs/writing-prompts/).
 - Wiring up your site? See [How the observability layer works](/docs/observability-layer/).
 - Building on the data? Jump to the [API](/docs/api-introduction/) or the [MCP server](/docs/mcp-introduction/).
+- Want to connect an agent without a workspace? [Get a read-only visibility pass](/pass/) — 200 API calls, 50 MCP calls, 14 days, no sign-up.
