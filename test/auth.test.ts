@@ -140,6 +140,13 @@ describe("email sign-in", () => {
     expect(res.status).toBe(303);
     const me = await req("/api/me", { cookie: cookieFrom(res) });
     expect(((await me.json()) as { user: { is_agency: boolean } }).user.is_agency).toBe(true);
+    const cross = await req("/api/tenants", {
+      method: "POST", cookie: cookieFrom(res),
+      headers: { "content-type": "application/json", origin: "https://evil.example" },
+      body: JSON.stringify({ name: "Unwanted workspace", slug: "cross-site-workspace" }),
+    });
+    expect(cross.status).toBe(403);
+    expect(await anon.DB.prepare("SELECT id FROM tenants WHERE slug = 'cross-site-workspace'").first()).toBeNull();
   });
 });
 

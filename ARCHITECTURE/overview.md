@@ -74,3 +74,7 @@
 - **Sentiment**: 0–100 per mention (50 neutral), averaged.
 - **Win rate**: in answers naming at least two tracked brands, the share where the brand is named first among them.
 - **Cited rate**: answers citing one of the brand's domains ÷ answers.
+
+## Optional operational telemetry
+
+The runner exports linked OTLP/HTTP JSON provider and terminal Workflow spans when an OTLP endpoint is configured. Delivery is bounded and best effort; collector outages cannot fail persistence or billing. Cloudflare Observability can also export native Worker logs and traces through account-level destinations configured in Wrangler. A Pi 5 runs the ARM64 stack in `CONFIG/observability/`: Collector → Tempo for traces, Loki for logs, and application span metrics → Prometheus, with Grafana querying all three. Native spans are excluded from application counters. State lives on the Pi's NVMe. This is separate from the customer-facing observability data in D1 and does not move application execution off Cloudflare. See [the Pi 5 / 2TB NVMe guide](../DOCUMENTATION/observability-pi5.md).

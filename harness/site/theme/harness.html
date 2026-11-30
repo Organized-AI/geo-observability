@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Harness · GEO Observability</title>
+  <meta name="robots" content="noindex">
+  <link rel="stylesheet" href="/harness.css">
+</head>
+<body>
+  <div class="grid-bg" aria-hidden="true"></div>
+
+  <header class="hud">
+    <span class="brand">GEO OBSERVABILITY · HARNESS</span>
+    <nav class="hud-actions">
+      <a class="btn btn-primary" href="/tokens">Token Dashboard →</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <p class="eyebrow">Control plane · generated from harness/project.json</p>
+      <h1>Harness <span>status</span></h1>
+      <p class="sub">What the control plane knows: environments, resources, what is ready, what is blocked, and how telemetry flows. Everything below is generated from the repo, not typed by hand.</p>
+      <div class="chips">{{chips}}</div>
+    </section>
+
+    <section class="cta">
+      <div>
+        <h2>Token District</h2>
+        <p>AI Gateway tokens and cost by model and gateway, app usage from D1, and Pi 5 telemetry — the same dashboard the harness runs locally, served from the edge off the latest pushed snapshot.</p>
+      </div>
+      <a class="btn btn-primary" href="/tokens">Open the dashboard →</a>
+    </section>
+
+    <section class="grid">
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h2>Status</h2>
+            <p class="card-sub">Environments, resources, verification gate.</p>
+          </div>
+        </div>
+        <div class="md">{{status}}</div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h2>What is next</h2>
+            <p class="card-sub">Ready and blocked work from the manifest.</p>
+          </div>
+        </div>
+        <div class="md">{{next}}</div>
+      </article>
+
+      <article class="card span2">
+        <div class="card-head">
+          <div>
+            <h2>Observability</h2>
+            <p class="card-sub">Worker → OTLP → Collector → Tempo, Loki, Prometheus → Grafana.</p>
+          </div>
+        </div>
+        <div class="md">{{observability}}</div>
+      </article>
+
+      <article class="card span2">
+        <div class="card-head">
+          <div>
+            <h2>Recent commits</h2>
+            <p class="card-sub">HEAD {{head}}</p>
+          </div>
+        </div>
+        {{commits}}
+      </article>
+
+      <article class="card span2">
+        <div class="card-head">
+          <div>
+            <h2>Credentials</h2>
+            <p class="card-sub">Names and backends only — values stay in the keychain.</p>
+          </div>
+        </div>
+        <div class="md">{{credentials}}</div>
+      </article>
+    </section>
+  </main>
+
+  <footer>
+    <span>Built {{generatedAt}}</span>
+    <span>Branch {{branch}}</span>
+    <span>No secrets in this page</span>
+  </footer>
+</body>
+</html>

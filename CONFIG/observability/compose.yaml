@@ -1,0 +1,172 @@
+name: geo-observability-monitoring
+
+x-common: &common
+  restart: ${RESTART_POLICY:-unless-stopped}
+  platform: linux/arm64
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
+  otel-collector:
+    <<: *common
+    image: otel/opentelemetry-collector-contrib:0.165.0
+    user: "10001:10001"
+    command: ["--config=/etc/otelcol/config.yaml"]
+    mem_limit: 512m
+    cpus: 1.0
+    environment:
+      GOMEMLIMIT: 384MiB
+    read_only: true
+    ports:
+      - "127.0.0.1:${OTLP_PORT:-4318}:4318"
+      - "127.0.0.1:${COLLECTOR_HEALTH_PORT:-13133}:13133"
+    volumes:
+      - ./collector.yaml:/etc/otelcol/config.yaml:ro
+      - type: bind
+        source: ${NVME_ROOT:?Set NVME_ROOT to the mounted NVMe}/geo-observability/collector
+        target: /var/lib/otelcol
+        bind: {create_host_path: false}
+    secrets: [otel_ingest_token]
+    depends_on: [tempo, loki]
+
+  prometheus:
+    <<: *common
+    image: prom/prometheus:v3.16.0
+    user: "65534:65534"
+    command:
+      - --config.file=/etc/prometheus/prometheus.yaml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=90d
+      - --storage.tsdb.retention.size=${PROMETHEUS_RETENTION_SIZE:-300GB}
+      - --enable-feature=exemplar-storage
+    mem_limit: ${PROMETHEUS_MEMORY_LIMIT:-1g}
+    cpus: 1.0
+    environment:
+      GOMEMLIMIT: ${PROMETHEUS_GOMEMLIMIT:-768MiB}
+    read_only: true
+    ports: ["127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"]
+    volumes:
+      - ./prometheus.yaml:/etc/prometheus/prometheus.yaml:ro
+      - ./alerts.yaml:/etc/prometheus/alerts.yaml:ro
+      - type: bind
+        source: ${NVME_ROOT:?Set NVME_ROOT}/geo-observability/prometheus
+        target: /prometheus
+        bind: {create_host_path: false}
+
+  tempo:
+    <<: *common
+    image: grafana/tempo:3.1.1
+    user: "10001:10001"
+    command: ["-target=all", "-config.file=/etc/tempo.yaml"]
+    mem_limit: ${TEMPO_MEMORY_LIMIT:-4g}
+    cpus: 2.0
+    environment:
+      GOMEMLIMIT: ${TEMPO_GOMEMLIMIT:-3GiB}
+      GOMAXPROCS: "2"
+    read_only: true
+    tmpfs: [/tmp:size=64m]
+    ports: ["127.0.0.1:${TEMPO_PORT:-3200}:3200"]
+    volumes:
+      - ./tempo.yaml:/etc/tempo.yaml:ro
+      - type: bind
+        source: ${NVME_ROOT:?Set NVME_ROOT}/geo-observability/tempo
+        target: /var/tempo
+        bind: {create_host_path: false}
+
+  grafana:
+    <<: *common
+    image: grafana/grafana:13.3.1
+    user: "472:472"
+    mem_limit: ${GRAFANA_MEMORY_LIMIT:-1g}
+    cpus: 1.0
+    read_only: true
+    tmpfs: [/tmp:size=64m]
+    environment:
+      GOMEMLIMIT: ${GRAFANA_GOMEMLIMIT:-768MiB}
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_LOG_MODE: console
+    ports: ["127.0.0.1:${GRAFANA_PORT:-3000}:3000"]
+    volumes:
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
+      - type: bind
+        source: ${NVME_ROOT:?Set NVME_ROOT}/geo-observability/grafana
+        target: /var/lib/grafana
+        bind: {create_host_path: false}
+    secrets: [grafana_admin_password]
+    depends_on: [prometheus, tempo, loki]
+
+  loki:
+    <<: *common
+    image: grafana/loki:3.7.10
+    user: "10001:10001"
+    command: ["-config.file=/etc/loki.yaml"]
+    mem_limit: ${LOKI_MEMORY_LIMIT:-1g}
+    cpus: 1.0
+    environment:
+      GOMEMLIMIT: ${LOKI_GOMEMLIMIT:-768MiB}
+    read_only: true
+    tmpfs: [/tmp:size=64m]
+    ports: ["127.0.0.1:${LOKI_PORT:-3100}:3100"]
+    volumes:
+      - ./loki.yaml:/etc/loki.yaml:ro
+      - type: bind
+        source: ${NVME_ROOT:?Set NVME_ROOT}/geo-observability/loki
+        target: /var/loki
+        bind: {create_host_path: false}
+
+  # Linux/Pi host metrics. Leave the pi profile disabled when testing on macOS.
+  node-exporter:
+    <<: *common
+    profiles: [pi]
+    image: prom/node-exporter:v1.12.1
+    user: "65534:65534"
+    mem_limit: 128m
+    cpus: 0.5
+    environment:
+      GOMEMLIMIT: 96MiB
+    read_only: true
+    command:
+      - --path.rootfs=/host/root
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --collector.thermal_zone
+      - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/docker)($|/)
+    volumes:
+      - /:/host/root:ro,rslave
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+
+  # Optional remotely managed tunnel. Configure only the OTLP hostname -> http://otel-collector:4318.
+  cloudflared:
+    <<: *common
+    profiles: [tunnel]
+    image: cloudflare/cloudflared:2026.11.0
+    command: ["tunnel", "--no-autoupdate", "run", "--token-file", "/run/secrets/cloudflare_tunnel_token"]
+    mem_limit: 256m
+    cpus: 0.5
+    environment:
+      GOMEMLIMIT: 192MiB
+    read_only: true
+    secrets: [cloudflare_tunnel_token]
+    depends_on: [otel-collector]
+
+secrets:
+  otel_ingest_token:
+    file: ${SECRETS_DIR:-./.secrets}/otel_ingest_token
+  grafana_admin_password:
+    file: ${SECRETS_DIR:-./.secrets}/grafana_admin_password
+  cloudflare_tunnel_token:
+    file: ${SECRETS_DIR:-./.secrets}/cloudflare_tunnel_token

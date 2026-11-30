@@ -8,7 +8,7 @@ AI search visibility (AEO/GEO) tracking with an observability layer, for client 
 - Jobs: Cron Triggers → Queues → Workflows (one instance per prompt × engine × country × day); Durable Object for live pass progress
 - AI: provider APIs through AI Gateway; Workers AI judge; stub engine when a key is missing
 - Front end: vanilla JS modules + GSAP (vendored in public/vendor); docs built from docs-src with marked
-- Tests: Vitest in the Workers runtime (@cloudflare/vitest-pool-workers)
+- Tests: Vitest in the Workers runtime (@cloudflare/vitest-plugin)
 
 ## Project structure
 - `src/engines/` provider clients + stub + registry · `src/judge/` mention matching and LLM judge
@@ -18,6 +18,24 @@ AI search visibility (AEO/GEO) tracking with an observability layer, for client 
 - `src/routes/` portal API, public v1 API · `src/mcp/` MCP server · `src/billing/` Stripe client, metering push, webhooks, gating · `src/routes/billing.ts` signup/checkout/portal/webhook
 - `public/app` portal · `public/signup` self-serve signup · `public/index.html` landing · `public/docs` generated docs · `edge/` client-zone tap Worker
 - `migrations/` D1 schema · `scripts/` docs build, demo seed, offline dev, lint · `test/` unit + integration
+- `harness/` control plane: `project.json` (source of truth), `cli.mjs`, credential store adapter, device and observability checks, `generated/` knowledge
+
+## Harness
+
+Read `harness/generated/STATUS.md`, `OBSERVABILITY.md` and `NEXT.md` before infrastructure work. `harness/project.json` is the machine-readable source of truth; edit it and run `node harness/cli.mjs sync` instead of hand-editing `generated/`.
+
+```bash
+node harness/cli.mjs status       # project, git, credentials, next steps
+node harness/cli.mjs doctor       # full environment check
+node harness/cli.mjs cf login     # one-time cf OAuth: DNS, Observability, API tokens
+node harness/cli.mjs cf whoami    # Cloudflare auth sources + permission matrix
+node harness/cli.mjs cf token create --profile <name> --dry-run
+node harness/cli.mjs obs check    # Pi stack, services, disk, temperature
+node harness/cli.mjs dashboard --open  # AI Gateway tokens + Pi streams
+node harness/cli.mjs devices check
+```
+
+Credentials live in the macOS Keychain (or the encrypted vault on Linux), never in the repo. Use `node harness/cli.mjs secrets set|get|list`. Cloudflare access should use `cf auth login` (refreshable OAuth with DNS, Observability and API-token scopes) rather than a manually created API token; scoped tokens for CI or a Worker runtime are minted programmatically with `cf token create`. The manual `cloudflare/bootstrap` token is a legacy fallback only. Do not paste credential values into chat, commits, `.dev.vars` or `project.json`.
 
 ## Code conventions
 - All client data access goes through `TenantDB` (`src/lib/db.ts`): `tenant_id = ?1` is mandatory, extra params start at `?2`. Use `Binds` for dynamic SQL.
@@ -29,11 +47,14 @@ AI search visibility (AEO/GEO) tracking with an observability layer, for client 
 ## DO NOT
 - Don't write SQL outside `TenantDB` for tenant data, and don't pass unused binds (D1 rejects them).
 - Don't edit an applied migration; add a new numbered file.
+- Don't hand-edit `harness/generated/*.md`; change `harness/project.json` and run `sync`.
+- Don't store credential values in `project.json`, the repo, chat or shell history; use the harness store.
 - Don't scrape assistant UIs or sign in to third-party apps; engines use official APIs only. Alexa stays "unavailable".
 - Don't copy any competitor's docs, copy, branding or code. Docs in docs-src are written fresh.
 - Don't add time estimates to plans or docs.
 - Billing is Stripe in test mode (see SPECIFICATIONS/billing.md). Don't switch on live mode, Stripe Tax or change prices without the owner's go-ahead, and never create Stripe objects from an agent session: `scripts/stripe-setup.mjs` is run by the owner.
 - Never commit secrets. Commits are authored by Jordan Hill; no AI co-author trailers.
+- Don't use `redirect: "error"` with Workers fetch; use `manual` and reject redirects. Preserve native Request validation when mocking fetch options.
 
 ## Delivery (GitOps, see DOCUMENTATION/gitops.md)
 - Staging deploys from `main`; production only from a `vX.Y.Z` tag through the release workflow. Don't deploy production from an agent session.

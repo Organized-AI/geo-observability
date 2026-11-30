@@ -49,6 +49,11 @@ export interface Env {
   SHARE_LINK_SECRET?: string;
   OTEL_EXPORTER_URL?: string;
   OTEL_EXPORTER_HEADERS?: string; // JSON object of extra headers, e.g. {"Authorization":"Basic ..."}
+  OTEL_EXPORTER_OTLP_ENDPOINT?: string; // base URL; /v1/traces is appended
+  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT?: string; // full trace URL, preferred over legacy OTEL_EXPORTER_URL
+  OTEL_EXPORTER_OTLP_HEADERS?: string; // comma-separated, percent-encoded key=value pairs
+  OTEL_EXPORTER_OTLP_TIMEOUT?: string; // milliseconds, default 2000, bounded to 250..5000
+  OTEL_SERVICE_NAME?: string;
   STRIPE_SECRET_KEY?: string; // sk_test_… until live billing is approved
   STRIPE_WEBHOOK_SECRET?: string; // whsec_… for /webhooks/stripe
   STRIPE_BILLING_CONFIG?: string; // JSON from scripts/stripe-setup.mjs (price and meter ids)

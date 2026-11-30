@@ -1,0 +1,68 @@
+<style>
+  .fl{width:100%;height:100%;padding:14px 16px 0;font-family:"Inter",system-ui,sans-serif;color:#000;background:#fff;box-sizing:border-box}
+  .fl *{box-sizing:border-box}
+  .fl-head{display:flex;align-items:baseline;justify-content:space-between;border-bottom:3px solid #000;padding-bottom:6px}
+  .fl-title{font-size:26px;font-weight:800;letter-spacing:-.5px}
+  .fl-headline{font-size:18px;font-weight:700}
+  .fl-headline--ok{font-weight:600}
+  .fl-hosts{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:10px}
+  .fl-host{border:2px solid #000;border-radius:6px;padding:8px 9px;min-height:252px}
+  .fl-host--crit{border-width:4px;padding:6px 7px}
+  .fl-name{display:flex;justify-content:space-between;align-items:center;font-size:17px;font-weight:800;margin-bottom:6px}
+  .fl-badge{font-size:11px;font-weight:800;text-transform:uppercase;padding:1px 5px;border:2px solid #000;border-radius:3px}
+  .fl-badge--warn,.fl-badge--crit,.fl-badge--stale{background:#000;color:#fff}
+  .fl-disk{margin-bottom:7px}
+  .fl-disk-row{display:flex;justify-content:space-between;font-size:13px}
+  .fl-disk-row b{font-size:15px}
+  .fl-bar{height:10px;border:2px solid #000;border-radius:2px;margin-top:2px;overflow:hidden}
+  .fl-fill{height:100%;background:#000}
+  .fl-stats{display:grid;grid-template-columns:auto 1fr;gap:1px 8px;font-size:13px;margin-top:4px}
+  .fl-stats dt{color:#000}
+  .fl-stats dd{margin:0;font-weight:700;text-align:right}
+  .fl-foot{display:grid;grid-template-columns:2fr 1fr;gap:12px;margin-top:10px;font-size:13px}
+  .fl-foot h3{margin:0 0 3px;font-size:12px;text-transform:uppercase;letter-spacing:.5px}
+  .fl-foot ul{margin:0;padding-left:16px;line-height:1.35}
+  .fl-updated{font-size:12px;margin-top:4px}
+</style>
+<div class="fl">
+  <div class="fl-head">
+    <span class="fl-title">{{ title }}</span>
+    <span class="fl-headline fl-headline--{{ overall }}">{{ headline }}</span>
+  </div>
+  <div class="fl-hosts">
+    {% for host in hosts %}
+    <div class="fl-host fl-host--{{ host.state }}">
+      <div class="fl-name"><span>{{ host.name }}</span><span class="fl-badge fl-badge--{{ host.state }}">{{ host.state }}</span></div>
+      {% for disk in host.disks %}
+      <div class="fl-disk">
+        <div class="fl-disk-row"><span>{{ disk.label }} free</span><b>{{ disk.free }}</b></div>
+        <div class="fl-bar"><div class="fl-fill" style="width:{{ disk.used_pct }}%"></div></div>
+        <div class="fl-disk-row"><span>{{ disk.free_pct }}% of {{ disk.total }}</span></div>
+      </div>
+      {% endfor %}
+      <dl class="fl-stats">
+        <dt>Memory</dt><dd>{{ host.mem }}</dd>
+        <dt>Swap</dt><dd>{{ host.swap }}</dd>
+        <dt>Uptime</dt><dd>{{ host.uptime }}</dd>
+        <dt>Load</dt><dd>{{ host.load }}</dd>
+        <dt>Seen</dt><dd>{{ host.seen }}</dd>
+      </dl>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="fl-foot">
+    <div>
+      <h3>Attention</h3>
+      {% if alerts %}
+      <ul>{% for alert in alerts %}<li>{{ alert }}</li>{% endfor %}</ul>
+      {% else %}
+      <div>Nothing needs attention.</div>
+      {% endif %}
+    </div>
+    <div>
+      <h3>Services</h3>
+      {% for service in services %}<div><b>{{ service.name }}</b> · {{ service.detail }}</div>{% endfor %}
+      <div class="fl-updated">Updated {{ updated }}</div>
+    </div>
+  </div>
+</div>

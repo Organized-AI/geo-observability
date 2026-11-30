@@ -94,9 +94,26 @@ npm ci
 npm run db:migrate:local && npm run seed:demo:local
 npm run dev:offline      # the landing page, the demo portal at /app/, the guide at /docs/, the 3D map at /how-it-works/
 npm run check            # types, lint, tests, version and infra checks, docs, bundles
+npm run test:e2e         # customer journey and background jobs in the Workers runtime
 ```
 
 No Cloudflare login and no provider keys are needed. Assistants without a key answer from a clearly labelled stub and AI features fall back to rules, so the whole loop runs end to end.
+
+## Harness
+
+`harness/` is the control plane for operators and coding agents: one manifest (`harness/project.json`) plus a dependency-free CLI for project knowledge, credentials, Cloudflare tokens and network devices. Generated status, observability, next-step and credential docs live in `harness/generated/`.
+
+```bash
+node harness/cli.mjs status       # project, git, credentials, next steps
+node harness/cli.mjs doctor       # full environment check
+node harness/cli.mjs cf whoami    # Cloudflare auth sources + permission matrix
+node harness/cli.mjs obs check    # Pi stack, services, disk, temperature
+node harness/cli.mjs sync         # regenerate generated/*.md
+```
+
+Credentials stay outside the repo in the macOS Keychain or an encrypted vault. See [harness/README.md](harness/README.md).
+
+The end-to-end tests apply fresh D1 migrations and exercise signup, authentication, onboarding, the real Queue → Workflow → R2/report path, tracking, metering and logout. They also check empty passes, billing skips and exhausted retries. Stripe uses a test transport, AI answers use labelled stubs, and emails stay in a local outbox; these tests do not verify live provider credentials or delivery.
 
 ## Deploy
 
@@ -167,3 +184,9 @@ ARCHITECTURE/ · PLANNING/ · SPECIFICATIONS/ · DOCUMENTATION/ · AGENT-HANDOFF
 - **Alexa** can't be tracked: there is no public way to read its answers.
 - **Billing** runs in test mode until live billing is approved.
 - **The 3D map** needs WebGL; without it, the page still lists and explains every part.
+
+## Agent pass and operational monitoring
+
+`/pass/` issues a read-only demo pass for onboarding: **200 API calls**, **50 MCP calls**, **14 days**, no sign-up. The page gives one API key for REST and one self-contained MCP URL that already contains the pass, plus copyable setup for Claude Desktop, Claude Code, Codex, Pi, Grok Bot, Dots and Hermes, a three-call test prompt, and curl/JavaScript/Python snippets. Passes live in KV, are scoped to the demo tenant, and are only issued when `DEMO_MODE=true`.
+
+Optional operational monitoring: [Cloudflare Observability → OpenTelemetry on a 16GB Pi 5 with a 2TB NVMe](DOCUMENTATION/observability-pi5.md). `CONFIG/observability/` supplies the ARM64 Collector, Prometheus, Tempo, Loki, Grafana dashboard, host metrics and alert rules. The app remains on Cloudflare. Native logs/traces export after account destinations are configured; custom Workflow spans export after an OTLP endpoint is configured. `npm run test:observability` checks the running stack, including native-style OTLP logs/traces and the application's exporter.

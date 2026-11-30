@@ -14,6 +14,7 @@ import { aggregateUsage } from "./billing/hooks";
 import { stripeProvider } from "./billing/stripe";
 import { billingApi, signupApi, stripeWebhook } from "./routes/billing";
 import { authApp } from "./routes/auth";
+import { passApi } from "./routes/pass";
 import { serveWithBase } from "./lib/basepath";
 import { exportResponse, readExport } from "./tracing/otlp";
 import { ingestSpans, QuotaError } from "./tracing/store";
@@ -48,6 +49,7 @@ app.route("/api/tenants", tenantsApi);
 app.route("/api/v1", v1);
 app.route("/auth", authApp);
 app.route("/api/signup", signupApi);
+app.route("/api/pass", passApi);
 app.route("/api/billing", billingApi);
 app.route("/api", portalApi);
 

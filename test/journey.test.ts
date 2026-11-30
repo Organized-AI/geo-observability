@@ -10,9 +10,6 @@ import { app } from "../src/index";
 import { readCookie, SESSION_COOKIE } from "../src/lib/session";
 import { setStripeTransport, stripeProvider, stripeSignature } from "../src/billing/stripe";
 import { aggregateUsage, billingStatus } from "../src/billing/hooks";
-import { planPass } from "../src/workflows/scheduler";
-import { askAndStore, markRun, persist, score } from "../src/workflows/pipeline";
-import { today } from "../src/lib/util";
 
 const ORIGIN = "https://geo.test";
 const SECRET = "whsec_test_geo_observability_0123456789";
@@ -154,17 +151,14 @@ describe("a new customer, start to finish", () => {
 
     const finish = await call("POST", `${P}/onboarding/finish`);
     expect(finish.status, JSON.stringify(finish.json)).toBe(200);
+    expect(finish.json.queued).toBe(8); // 2 prompts × 4 engines
   });
 
   it("runs the first pass and fills every report", async () => {
-    const jobs = await planPass(env, tenantId, projectId, today());
-    expect(jobs.length).toBe(2 * 4); // 2 prompts × 4 engines
-    for (const job of jobs) {
-      await markRun(env, job, "running");
-      const answer = await askAndStore(env, job);
-      await persist(env, job, answer, await score(env, job, answer));
-    }
     const P = `/api/projects/${projectId}`;
+    // Exercise the real queue consumer, Workflow steps, R2 writes and progress Durable Object.
+    await expect.poll(async () => (await call("GET", `${P}/progress`)).json, { timeout: 30_000, interval: 100 })
+      .toMatchObject({ total: 8, done: 8, failed: 0, skipped: 0, running: 0 });
     const ov = await call("GET", `${P}/overview`);
     expect(ov.status).toBe(200);
     expect(ov.json.kpis.answers.value).toBe(8);
@@ -174,7 +168,20 @@ describe("a new customer, start to finish", () => {
     }
     const csv = await call("GET", `${P}/export/chats.csv`);
     expect(csv.status).toBe(200);
-  });
+    const chats = await call("GET", `${P}/chats`);
+    // The stub includes the tracked brand probabilistically per run. Find an
+    // answer that mentions it instead of assuming the first chat does.
+    let chat = null;
+    for (const item of chats.json.items) {
+      const detail = await call("GET", `${P}/chats/${encodeURIComponent(item.run_id)}`);
+      if (String(detail.json.answer_text ?? "").includes("Journey Co")) {
+        chat = detail;
+        break;
+      }
+    }
+    expect(chat, "at least one stub answer mentions the tracked brand").toBeTruthy();
+    expect(chat!.json.run.channel).toBe("stub");
+  }, 35_000);
 
   it("connects the site: tap and edge traffic tie AI crawlers, referrals and conversions to pages", async () => {
     const key = await call("POST", "/api/keys", { name: "site", scope: "ingest" });

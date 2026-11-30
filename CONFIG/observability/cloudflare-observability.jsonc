@@ -1,0 +1,23 @@
+// Merge this observability object into wrangler.jsonc ONLY after creating these destinations
+// in Cloudflare > Observability > Destinations. Values are destination names, not URLs.
+// Staging may use its own observability object under env.staging with separate destination names.
+// This file is a configuration example; it is not a standalone deployable Worker.
+{
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true,
+      "head_sampling_rate": 1,
+      "persist": true,
+      "destinations": ["geo-pi-logs"]
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1,
+      "persist": true,
+      "destinations": ["geo-pi-traces"]
+    }
+  }
+}

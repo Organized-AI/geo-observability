@@ -1,0 +1,1033 @@
+{
+  "version": 1,
+  "id": "geo-observability",
+  "updated": "2026-11-14",
+  "project": {
+    "name": "GEO Observability",
+    "summary": "AI search visibility (AEO/GEO) tracking with an observability layer, for client brands.",
+    "owner": "Jordan Hill",
+    "repo": "geo-observability",
+    "conventions": "CLAUDE.md",
+    "stack": [
+      "Cloudflare Workers (TypeScript, Hono)",
+      "Worker Assets (portal, landing, docs)",
+      "D1, R2, KV, Queues, Workflows, Durable Objects, Analytics Engine",
+      "Workers AI + AI Gateway",
+      "Stripe (test mode)",
+      "Vanilla JS + GSAP"
+    ],
+    "entrypoints": {
+      "worker": "src/index.ts",
+      "wrangler": "wrangler.jsonc",
+      "portal": "public/app",
+      "pass": "public/pass",
+      "docsSources": "docs-src",
+      "migrations": "migrations",
+      "edgeTap": "edge/",
+      "tests": "test/"
+    },
+    "verification": {
+      "gate": "npm run check",
+      "gateSteps": [
+        "typecheck",
+        "lint",
+        "test",
+        "build:docs",
+        "wrangler deploy --dry-run"
+      ],
+      "e2e": "npm run test:e2e",
+      "observabilitySmoke": "npm run test:observability",
+      "ui": "npm run dev:offline after db:migrate:local && seed:demo:local; check desktop, 375px, dark mode"
+    }
+  },
+  "environments": {
+    "production": {
+      "worker": "geo-observability",
+      "url": "https://geo-observability.jordan-691.workers.dev",
+      "account": {
+        "id": "691fe25d377abac03627d6a88d3eeac9",
+        "name": "Cloudflare account",
+        "workersSubdomain": "jordan-691"
+      },
+      "zone": {
+        "name": "bluehighlightedtext.com",
+        "id": "f43b535e3df019f5f0335ed71d8f6935"
+      },
+      "resources": {
+        "d1": {
+          "name": "geo-observability",
+          "id": "d5137b7a-b736-4a24-bb70-697a1adf331c"
+        },
+        "kv": {
+          "name": "geo-observability-config",
+          "id": "8d42c26a723b4bae94f568b47c8f4966"
+        },
+        "r2": {
+          "name": "geo-observability-answers"
+        },
+        "queues": [
+          "geo-observability-runs",
+          "geo-observability-runs-dlq"
+        ],
+        "workflows": [
+          "geo-run-prompt",
+          "geo-insights"
+        ],
+        "durableObject": "RunProgress",
+        "analyticsEngine": [
+          "geo_visibility_events",
+          "geo_traffic_events"
+        ],
+        "aiGateway": "geo-observability"
+      },
+      "live": {
+        "workerModified": "2026-11-14T00:52:21.375827Z",
+        "observability": {
+          "enabled": true,
+          "logs": {
+            "enabled": true,
+            "headSamplingRate": 1,
+            "persist": true,
+            "destinations": []
+          },
+          "traces": {
+            "enabled": false,
+            "headSamplingRate": 1,
+            "persist": true,
+            "destinations": []
+          },
+          "redactQueryString": false
+        },
+        "note": "Live Worker settings drift from wrangler.jsonc: traces are disabled and query-string redaction is off until the next deploy. Destinations are empty."
+      }
+    },
+    "staging": {
+      "worker": "geo-observability-staging",
+      "url": "https://geo-observability-staging.jordan-691.workers.dev",
+      "account": {
+        "id": "691fe25d377abac03627d6a88d3eeac9"
+      },
+      "zone": {
+        "name": "bluehighlightedtext.com",
+        "id": "f43b535e3df019f5f0335ed71d8f6935"
+      },
+      "resources": {
+        "d1": {
+          "name": "geo-observability-staging",
+          "id": "982b3861-3f23-4a9d-a9f1-51ef242d27fd"
+        },
+        "kv": {
+          "name": "geo-observability-config-staging",
+          "id": "d374eda525f74db1b4cdd7701d2f3867"
+        },
+        "r2": {
+          "name": "geo-observability-answers-staging"
+        },
+        "queues": [
+          "geo-observability-runs-staging",
+          "geo-observability-runs-staging-dlq"
+        ],
+        "workflows": [
+          "geo-run-prompt-staging",
+          "geo-insights-staging"
+        ],
+        "analyticsEngine": [
+          "geo_visibility_events_staging",
+          "geo_traffic_events_staging"
+        ],
+        "aiGateway": "geo-observability-staging"
+      },
+      "live": {
+        "workerModified": "2026-11-14T00:52:29.799899Z",
+        "observability": {
+          "enabled": true,
+          "logs": {
+            "enabled": true,
+            "headSamplingRate": 1,
+            "persist": true,
+            "destinations": []
+          },
+          "traces": {
+            "enabled": false,
+            "headSamplingRate": 1,
+            "persist": true,
+            "destinations": []
+          },
+          "redactQueryString": false
+        },
+        "note": "Staging resource ids exist and are live. wrangler.jsonc still contains REPLACE_WITH_* placeholders for D1 and KV; the deploy workflow has not been updated to the real ids."
+      }
+    }
+  },
+  "site": {
+    "worker": "geo-harness",
+    "url": "https://geo-harness.jordan-691.workers.dev",
+    "config": "harness/site/wrangler.jsonc",
+    "build": "node harness/site/build.mjs",
+    "pages": {
+      "harness": "/",
+      "tokens": "/tokens"
+    },
+    "kv": {
+      "name": "geo-harness-state",
+      "id": "4f6763eb47af4239b517ea2e98995db9"
+    },
+    "pushToken": "harness/PUSH_TOKEN",
+    "note": "Static harness knowledge page plus the Token District dashboard; data arrives from dashboard --push, credentials never leave the operator machine."
+  },
+  "observability": {
+    "model": "The app stays on Cloudflare. Native Worker logs/traces and the app's custom Workflow spans are exported over OTLP/HTTPS to an authenticated Collector on a Raspberry Pi 5. The Pi stores metrics, traces and logs; Grafana reads all three.",
+    "flow": [
+      "Cloudflare Worker + Workflows -> OTLP JSON over HTTPS + bearer token",
+      "Cloudflare Observability destinations -> native logs and traces over OTLP HTTPS",
+      "Cloudflare Tunnel (geo-observability-pi5) -> Collector on pi5-dev",
+      "Collector -> Tempo (traces), Loki (logs), Prometheus (span metrics + host metrics)",
+      "Prometheus + Tempo + Loki -> Grafana"
+    ],
+    "appExport": {
+      "serviceName": "geo-observability",
+      "traceSource": "src/lib/otel.ts",
+      "spans": [
+        "geo.run (Workflow elapsed time, including retries)",
+        "chat <engine> (actual provider call)"
+      ],
+      "traceId": "deterministic per run; related spans share a trace id",
+      "secrets": [
+        "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+        "OTEL_EXPORTER_HEADERS"
+      ],
+      "alternatives": [
+        "OTEL_EXPORTER_OTLP_ENDPOINT",
+        "OTEL_EXPORTER_OTLP_HEADERS",
+        "OTEL_EXPORTER_URL",
+        "OTEL_SERVICE_NAME",
+        "OTEL_EXPORTER_OTLP_TIMEOUT"
+      ],
+      "rules": [
+        "No endpoint means no export.",
+        "HTTPS required outside ENVIRONMENT=development; redirects rejected.",
+        "Export failure is a redacted otel_export_failed warning; it never fails a run.",
+        "Prompts, answers, raw provider bodies, citation URLs and exception messages are not exported.",
+        "Trace attributes contain tenant/project/run ids; restrict Grafana access to operators."
+      ]
+    },
+    "nativeExport": {
+      "status": "configured in wrangler.jsonc, not activated",
+      "tracesSampling": 0.1,
+      "logsSampling": 1,
+      "persist": true,
+      "redactQueryString": true,
+      "destinations": {
+        "traces": "geo-pi-traces",
+        "logs": "geo-pi-logs",
+        "endpointBase": "https://otel.bluehighlightedtext.com"
+      },
+      "note": "Destination names are intentionally empty in wrangler.jsonc until the account destinations exist. Live Worker settings currently have traces disabled and redaction off."
+    },
+    "host": {
+      "name": "pi5-dev",
+      "ssh": "pi5-tail",
+      "alternateSsh": [
+        "pi5 (LAN)",
+        "pi5-home (LAN)"
+      ],
+      "os": "64-bit ARM64",
+      "ramGb": 16,
+      "nvme": "WD_BLACK SN770M 2TB, ext4 at /srv/nvme",
+      "checkout": "/opt/geo-observability",
+      "service": "geo-observability-monitoring.service",
+      "profiles": "pi,tunnel",
+      "restartPolicy": "on-failure",
+      "stateRoot": "/srv/nvme/geo-observability",
+      "ports": {
+        "grafana": "127.0.0.1:3000",
+        "otlpHttp": "127.0.0.1:14318",
+        "prometheus": "127.0.0.1:19090",
+        "tempo": "127.0.0.1:3200",
+        "loki": "127.0.0.1:3100",
+        "collectorHealth": "127.0.0.1:13133"
+      },
+      "containers": [
+        "otel-collector",
+        "tempo",
+        "loki",
+        "prometheus",
+        "grafana",
+        "node-exporter",
+        "cloudflared"
+      ],
+      "retention": {
+        "prometheus": "90 days or 150GiB, whichever first",
+        "tempo": "14 days (no hard disk cap)",
+        "loki": "7 days (no hard disk cap)",
+        "collectorQueues": "1,000 queued export requests each for Tempo and Loki"
+      },
+      "memory": {
+        "note": "Host boots with cgroup_disable=memory; Docker discards hard memory limits. Go memory targets are set instead.",
+        "goTargetsMiB": {
+          "tempo": 1536,
+          "prometheus": 512,
+          "grafana": 512,
+          "loki": 512,
+          "collector": 384,
+          "nodeExporter": 96,
+          "tunnel": 192
+        }
+      }
+    },
+    "tunnel": {
+      "name": "geo-observability-pi5",
+      "id": "fc9cb69c-4d1b-40c0-87f9-c26b44af56c4",
+      "status": "healthy, four registered connections",
+      "publicHostname": "otel.bluehighlightedtext.com",
+      "origin": "http://otel-collector:4318",
+      "dnsRecord": "missing (needs DNS:Edit; current tokens return 403)",
+      "auth": "Collector bearer token; optional Access service token for the hostname"
+    },
+    "secretsOnHost": {
+      "dir": "/opt/geo-observability/CONFIG/observability/.secrets",
+      "files": [
+        "otel_ingest_token",
+        "grafana_admin_password",
+        "cloudflare_tunnel_token"
+      ],
+      "rule": "Never commit. Retrieve privately on the Pi; mirror into the harness store only when needed."
+    },
+    "verified": [
+      {
+        "date": "2026-11-14",
+        "fact": "Running ARM64 stack passed authenticated OTLP ingestion, linked traces, three outcome counters, duration buckets, exemplars, native-style logs/traces, native/application metric separation, and Grafana provisioning with three data sources."
+      },
+      {
+        "date": "2026-11-14",
+        "fact": "A real local Worker API -> Queue -> Workflow run exported linked spans to Tempo and an outcome metric to Prometheus."
+      },
+      {
+        "date": "2026-11-14",
+        "fact": "Historical Tempo traces, Prometheus samples and Loki logs survived container restarts; a trace accepted while Tempo was down survived a Collector restart."
+      },
+      {
+        "date": "2026-11-14",
+        "fact": "Physical Pi: all seven Prometheus targets up, NVMe 1,967,845,998,592 bytes with ~1.1TiB free, CPU ~53C, throttled=0x0."
+      },
+      {
+        "date": "2026-11-14",
+        "fact": "Worker OTLP secrets staged: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=https://otel.bluehighlightedtext.com/v1/traces and OTEL_EXPORTER_OTLP_HEADERS carrying the 64-char ingest bearer. The Collector on 127.0.0.1:14318 returns 200 for that token and 401 for a wrong or missing one; a probe span landed in Tempo."
+      }
+    ],
+    "open": [
+      "otel.bluehighlightedtext.com has no DNS record, so the staged Worker endpoint cannot resolve yet.",
+      "Account destinations geo-pi-traces and geo-pi-logs do not exist.",
+      "Worker observability destination arrays are empty; native export delivers nothing.",
+      "Live Worker traces are disabled and query-string redaction is off.",
+      "Memory cgroup controller is disabled at boot; Docker memory limits are not enforced.",
+      "Full Pi reboot / mount-failure recovery test has not been run.",
+      "Native Cloudflare delivery to the Pi has not been verified end to end."
+    ],
+    "docs": {
+      "runbook": "DOCUMENTATION/observability-pi5.md",
+      "config": "CONFIG/observability/",
+      "smokeTest": "scripts/observability-smoke.mjs",
+      "dashboard": "CONFIG/observability/grafana/dashboards/geo-operations.json"
+    }
+  },
+  "gateways": [
+    {
+      "id": "geo-observability",
+      "label": "App · production",
+      "environment": "production",
+      "owner": "jordan",
+      "tags": [
+        "app",
+        "first-party"
+      ],
+      "tracked": true
+    },
+    {
+      "id": "geo-observability-staging",
+      "label": "App · staging",
+      "environment": "staging",
+      "owner": "jordan",
+      "tags": [
+        "app",
+        "staging"
+      ],
+      "tracked": true
+    },
+    {
+      "id": "jev-gateway",
+      "label": "Jev decision model",
+      "environment": "production",
+      "owner": "jordan",
+      "tags": [
+        "jev",
+        "decision-model",
+        "custom-provider"
+      ],
+      "tracked": true
+    },
+    {
+      "id": "default",
+      "label": "AI Gateway default",
+      "environment": "production",
+      "owner": "jordan",
+      "tags": [
+        "shared",
+        "mixed-providers"
+      ],
+      "tracked": true
+    },
+    {
+      "id": "observability-course",
+      "label": "Observability course",
+      "environment": "experiment",
+      "owner": "jordan",
+      "tags": [
+        "course",
+        "experiment"
+      ],
+      "tracked": true
+    }
+  ],
+  "gatewayRules": [
+    {
+      "match": "*-staging",
+      "environment": "staging",
+      "tags": [
+        "staging"
+      ]
+    },
+    {
+      "match": "*-dev",
+      "environment": "development",
+      "tags": [
+        "development"
+      ]
+    },
+    {
+      "match": "jev-*",
+      "owner": "jordan",
+      "tags": [
+        "jev"
+      ]
+    },
+    {
+      "match": "*course*",
+      "environment": "experiment",
+      "tags": [
+        "course"
+      ]
+    },
+    {
+      "match": "*-test*",
+      "tracked": false,
+      "tags": [
+        "scratch"
+      ]
+    },
+    {
+      "match": "*-tmp*",
+      "tracked": false,
+      "tags": [
+        "scratch"
+      ]
+    },
+    {
+      "match": "*-scratch*",
+      "tracked": false,
+      "tags": [
+        "scratch"
+      ]
+    }
+  ],
+  "classifier": {
+    "decider": "rules",
+    "provider": "custom-jev",
+    "model": "jev-1.14.0",
+    "baseUrlTemplate": "https://gateway.ai.cloudflare.com/v1/{accountId}/{gatewayId}/custom-jev",
+    "baseUrlEnv": "JEV_BASE_URL",
+    "apiKeyEnv": "JEV_API_KEY",
+    "credential": "jev/api-key",
+    "maxGateways": 40,
+    "note": "rules is the default and needs no credential. openai posts the observed-gateway payload to Jev through AI Gateway; command pipes it to a CLI. Model output is always a proposal until gateways apply."
+  },
+  "tokenProfiles": {
+    "deploy": {
+      "purpose": "Deploy the Worker and manage its Cloudflare resources",
+      "policies": [
+        {
+          "scope": "account",
+          "permissions": [
+            "Workers Scripts:Edit",
+            "Workers KV Storage:Edit",
+            "Workers R2 Storage:Edit",
+            "D1:Edit",
+            "Queues:Edit",
+            "Workers AI:Edit",
+            "AI Gateway:Edit",
+            "Analytics Engine:Edit",
+            "Workers Routes:Edit",
+            "Account Settings:Read"
+          ]
+        },
+        {
+          "scope": "zone",
+          "permissions": [
+            "Zone:Read"
+          ]
+        }
+      ]
+    },
+    "observability": {
+      "purpose": "Create Observability destinations and the tunnel DNS record",
+      "policies": [
+        {
+          "scope": "account",
+          "permissions": [
+            "Workers Observability:Edit",
+            "Cloudflare Tunnel:Edit",
+            "Account Settings:Read"
+          ]
+        },
+        {
+          "scope": "zone",
+          "permissions": [
+            "DNS:Edit",
+            "Zone:Read"
+          ]
+        }
+      ]
+    },
+    "readonly": {
+      "purpose": "Read dashboards, logs, traces, analytics and DNS without changing anything",
+      "policies": [
+        {
+          "scope": "account",
+          "permissions": [
+            "Account Settings:Read",
+            "Workers Observability:Read",
+            "Workers Scripts:Read",
+            "D1:Read",
+            "Queues:Read",
+            "Workers KV Storage:Read",
+            "Workers R2 Storage:Read"
+          ]
+        },
+        {
+          "scope": "zone",
+          "permissions": [
+            "Zone:Read",
+            "DNS:Read",
+            "Analytics:Read"
+          ]
+        }
+      ]
+    },
+    "ci": {
+      "purpose": "GitHub Actions deploy token (staging and production)",
+      "policies": [
+        {
+          "scope": "account",
+          "permissions": [
+            "Workers Scripts:Edit",
+            "Workers KV Storage:Edit",
+            "Workers R2 Storage:Edit",
+            "D1:Edit",
+            "Queues:Edit",
+            "Workers Routes:Edit",
+            "Account Settings:Read"
+          ]
+        },
+        {
+          "scope": "zone",
+          "permissions": [
+            "Zone:Read"
+          ]
+        }
+      ]
+    },
+    "edge": {
+      "purpose": "Deploy the per-client edge tap Worker to one client zone",
+      "policies": [
+        {
+          "scope": "account",
+          "permissions": [
+            "Workers Scripts:Edit",
+            "Workers Routes:Edit",
+            "Account Settings:Read"
+          ]
+        },
+        {
+          "scope": "zone",
+          "permissions": [
+            "Zone:Read",
+            "Workers Routes:Edit"
+          ]
+        }
+      ]
+    }
+  },
+  "credentials": [
+    {
+      "key": "cloudflare/cf-oauth",
+      "label": "cf OAuth session",
+      "kind": "oauth",
+      "project": "global",
+      "required": true,
+      "purpose": "Refreshable OAuth session from `cf auth login`. Carries DNS records, Workers Observability destinations, API-token creation, Workers and AI Gateway scopes. No manual token.",
+      "scopes": [
+        "dns_records:edit",
+        "workers_observability:write",
+        "account_api_tokens:create"
+      ],
+      "storage": "external: Cloudflare CLI profile (~/Library/Application Support/cloudflare/config)",
+      "provision": "node harness/cli.mjs cf login"
+    },
+    {
+      "key": "cloudflare/bootstrap",
+      "label": "Cloudflare bootstrap API token (legacy)",
+      "kind": "api_token",
+      "project": "global",
+      "required": false,
+      "purpose": "Legacy fallback only. Not needed when cf OAuth is active; use `cf auth login` instead.",
+      "scopes": [
+        "Account API Tokens:Edit",
+        "User API Tokens:Edit",
+        "Workers Observability:Edit",
+        "DNS:Edit"
+      ],
+      "storage": "harness store (keychain or vault)",
+      "provision": "dash.cloudflare.com/profile/api-tokens -> Create Token -> Custom token"
+    },
+    {
+      "key": "cloudflare/geo-observability/deploy",
+      "label": "Deploy token",
+      "kind": "api_token",
+      "project": "geo-observability",
+      "profile": "deploy",
+      "purpose": "wrangler deploy, D1 migrations, KV/R2/Queues/Workflows",
+      "storage": "harness store"
+    },
+    {
+      "key": "cloudflare/geo-observability/observability",
+      "label": "Observability token",
+      "kind": "api_token",
+      "project": "geo-observability",
+      "profile": "observability",
+      "purpose": "Create account destinations and the otel DNS record; inspect live Worker observability settings",
+      "storage": "harness store"
+    },
+    {
+      "key": "cloudflare/geo-observability/readonly",
+      "label": "Read-only token",
+      "kind": "api_token",
+      "project": "geo-observability",
+      "profile": "readonly",
+      "purpose": "Agent and dashboard reads without write access",
+      "storage": "harness store"
+    },
+    {
+      "key": "cloudflare/geo-observability/ci",
+      "label": "CI deploy token",
+      "kind": "api_token",
+      "project": "geo-observability",
+      "profile": "ci",
+      "purpose": "GitHub Actions repository secret CLOUDFLARE_API_TOKEN",
+      "storage": "harness store + GitHub repository secret"
+    },
+    {
+      "key": "wrangler/oauth",
+      "label": "Wrangler OAuth session",
+      "kind": "oauth",
+      "project": "global",
+      "purpose": "Local wrangler login. Has workers:write, d1:write, zone:read, secrets_store:write; lacks DNS write and Workers Observability.",
+      "scopes": [
+        "user:read",
+        "offline_access",
+        "account:read",
+        "workers:write",
+        "workers_kv:write",
+        "workers_routes:write",
+        "workers_scripts:write",
+        "workers_tail:read",
+        "d1:write",
+        "pages:write",
+        "zone:read",
+        "ssl_certs:write",
+        "ai:write",
+        "ai-search:write",
+        "ai-search:run",
+        "queues:write",
+        "pipelines:write",
+        "secrets_store:write",
+        "containers:write",
+        "cloudchamber:write",
+        "connectivity:admin",
+        "email_routing:write",
+        "email_sending:write"
+      ],
+      "storage": "external: ~/.wrangler/config/default.toml",
+      "missing": [
+        "DNS:Edit",
+        "Workers Observability:Edit",
+        "API Tokens:Edit"
+      ]
+    },
+    {
+      "key": "otel/ingest-token",
+      "label": "OTLP ingest bearer token",
+      "kind": "bearer",
+      "project": "geo-observability",
+      "purpose": "Authenticates Collector ingestion and the Worker OTEL_EXPORTER_HEADERS",
+      "storage": "external: pi5-dev /opt/geo-observability/CONFIG/observability/.secrets/otel_ingest_token (mirror optional)"
+    },
+    {
+      "key": "otel/grafana-admin-password",
+      "label": "Grafana admin password",
+      "kind": "password",
+      "project": "geo-observability",
+      "purpose": "Grafana admin login on the Pi",
+      "storage": "external: pi5-dev /opt/geo-observability/CONFIG/observability/.secrets/grafana_admin_password (mirror optional)"
+    },
+    {
+      "key": "cloudflare/tunnel-token",
+      "label": "Cloudflare Tunnel token",
+      "kind": "api_token",
+      "project": "geo-observability",
+      "purpose": "cloudflared connector for geo-observability-pi5",
+      "storage": "external: pi5-dev /opt/geo-observability/CONFIG/observability/.secrets/cloudflare_tunnel_token"
+    },
+    {
+      "key": "app/CF_AIG_TOKEN",
+      "label": "AI Gateway token",
+      "kind": "api_token",
+      "project": "geo-observability",
+      "purpose": "Worker secret: routes engine calls through AI Gateway",
+      "storage": "harness store + Worker secret"
+    },
+    {
+      "key": "app/OPENAI_API_KEY",
+      "label": "OpenAI API key",
+      "kind": "api_key",
+      "project": "geo-observability",
+      "purpose": "Real ChatGPT engine; missing key means labelled stub",
+      "storage": "harness store + Worker secret"
+    },
+    {
+      "key": "app/ANTHROPIC_API_KEY",
+      "label": "Anthropic API key",
+      "kind": "api_key",
+      "project": "geo-observability",
+      "purpose": "Real Claude engine; missing key means labelled stub",
+      "storage": "harness store + Worker secret"
+    },
+    {
+      "key": "app/GEMINI_API_KEY",
+      "label": "Gemini API key",
+      "kind": "api_key",
+      "project": "geo-observability",
+      "purpose": "Real Gemini engine; missing key means labelled stub",
+      "storage": "harness store + Worker secret"
+    },
+    {
+      "key": "app/PERPLEXITY_API_KEY",
+      "label": "Perplexity API key",
+      "kind": "api_key",
+      "project": "geo-observability",
+      "purpose": "Real Perplexity engine; missing key means labelled stub",
+      "storage": "harness store + Worker secret"
+    },
+    {
+      "key": "app/SHARE_LINK_SECRET",
+      "label": "Share-link signing secret",
+      "kind": "random",
+      "project": "geo-observability",
+      "purpose": "Signs read-only share links",
+      "storage": "harness store + Worker secret"
+    },
+    {
+      "key": "app/EMAIL_FROM",
+      "label": "Sign-in email sender",
+      "kind": "config",
+      "project": "geo-observability",
+      "purpose": "Sender address on a domain onboarded to Cloudflare Email Service",
+      "storage": "harness store + Worker secret"
+    },
+    {
+      "key": "app/STRIPE_SECRET_KEY",
+      "label": "Stripe test secret key",
+      "kind": "api_key",
+      "project": "geo-observability",
+      "purpose": "Billing (test mode only). Never live.",
+      "storage": "harness store + Worker secret"
+    },
+    {
+      "key": "app/STRIPE_WEBHOOK_SECRET",
+      "label": "Stripe webhook secret",
+      "kind": "api_key",
+      "project": "geo-observability",
+      "purpose": "Verify Stripe webhooks",
+      "storage": "harness store + Worker secret"
+    },
+    {
+      "key": "app/STRIPE_BILLING_CONFIG",
+      "label": "Stripe billing configuration",
+      "kind": "config",
+      "project": "geo-observability",
+      "purpose": "Prices, meters and portal configuration produced by scripts/stripe-setup.mjs",
+      "storage": "harness store + Worker secret"
+    },
+    {
+      "key": "app/OTEL_EXPORTER_HEADERS",
+      "label": "Worker OTLP headers",
+      "kind": "config",
+      "project": "geo-observability",
+      "purpose": "JSON Authorization header for the Pi Collector",
+      "storage": "harness store + Worker secret"
+    },
+    {
+      "key": "jev/api-key",
+      "label": "Jev provider key",
+      "kind": "api-key",
+      "project": "geo-observability",
+      "purpose": "Decision model calls through the jev-gateway custom provider",
+      "storage": "harness store (keychain)"
+    }
+  ],
+  "devices": [
+    {
+      "name": "pi5-dev",
+      "role": "Observability host: Collector, Tempo, Loki, Prometheus, Grafana, node-exporter, cloudflared",
+      "ssh": "pi5-tail",
+      "primary": true,
+      "checks": [
+        "ssh",
+        "docker",
+        "nvme",
+        "otel"
+      ]
+    },
+    {
+      "name": "pi5-lan",
+      "role": "Same Pi over the LAN (fallback when Tailscale is down)",
+      "ssh": "pi5",
+      "primary": false,
+      "checks": [
+        "ssh"
+      ]
+    },
+    {
+      "name": "pi5-home",
+      "role": "Same Pi on the home LAN",
+      "ssh": "pi5-home",
+      "primary": false,
+      "checks": [
+        "ssh"
+      ]
+    }
+  ],
+  "fleet": {
+    "title": "Fleet",
+    "timeZone": "America/Chicago",
+    "staleSeconds": 300,
+    "prometheus": {
+      "hub": "",
+      "local": "http://127.0.0.1:9090"
+    },
+    "thresholds": {
+      "diskFreeWarn": 0.2,
+      "diskFreeCrit": 0.1,
+      "memWarn": 0.85,
+      "memCrit": 0.95,
+      "swapWarn": 0.8
+    },
+    "hosts": [
+      {
+        "id": "pi5-dev",
+        "label": "Pi 5",
+        "disks": [
+          {
+            "mount": "/srv/nvme",
+            "label": "NVMe"
+          },
+          {
+            "mount": "/",
+            "label": "SD"
+          }
+        ]
+      },
+      {
+        "id": "mac-mini-1",
+        "label": "Jordan mini",
+        "selfNames": [
+          "Mac-mini-1",
+          "Mac.lan"
+        ]
+      },
+      {
+        "id": "mac-mini-2",
+        "label": "Claw mini",
+        "nodeExporter": "mac-mini-2"
+      },
+      {
+        "id": "macbook-1",
+        "label": "MacBook Pro"
+      }
+    ],
+    "services": [
+      {
+        "id": "hermes",
+        "label": "Hermes",
+        "source": "local",
+        "query": "hermes_heartbeat_age_seconds",
+        "maxAge": 120
+      }
+    ],
+    "delivery": {
+      "strategy": "webhook",
+      "secret": "trmnl/webhook-url",
+      "intervalMinutes": 15
+    }
+  },
+  "next": [
+    {
+      "id": "cf-login",
+      "title": "Log in once with cf OAuth",
+      "status": "ready",
+      "why": "One browser/device approval replaces every manual API token. The cf OAuth client carries DNS, Workers Observability and API-token scopes and refreshes automatically.",
+      "how": "node harness/cli.mjs cf login",
+      "blocks": [
+        "otel-dns",
+        "otel-destinations",
+        "cf-ci-token"
+      ]
+    },
+    {
+      "id": "otel-dns",
+      "title": "Create otel.bluehighlightedtext.com CNAME",
+      "status": "blocked",
+      "why": "Tunnel geo-observability-pi5 already routes otel.bluehighlightedtext.com to http://otel-collector:4318 and the Collector accepts the ingest bearer (200). Only the DNS record is missing, and every credential available here returns 403 on DNS records.",
+      "how": "node harness/cli.mjs cf login   # browser approval with DNS:Edit\nnode harness/cli.mjs cf dns ensure-otel --apply",
+      "blockedBy": [
+        "cf-login"
+      ]
+    },
+    {
+      "id": "otel-destinations",
+      "title": "Create geo-pi-traces and geo-pi-logs destinations",
+      "status": "blocked",
+      "why": "Native logs and traces have nowhere to go until the account destinations exist.",
+      "how": "node harness/cli.mjs cf obs ensure --apply",
+      "blockedBy": [
+        "cf-login"
+      ]
+    },
+    {
+      "id": "worker-destinations",
+      "title": "Wire destination names into the Worker and redeploy",
+      "status": "blocked",
+      "why": "wrangler.jsonc has empty destination arrays; live traces are disabled and redaction is off.",
+      "how": "Set observability.logs.destinations=[geo-pi-logs] and traces.destinations=[geo-pi-traces], traces.enabled=true, head_sampling_rate=0.1, redact_query_string=true; npm run check; deploy.",
+      "blockedBy": [
+        "otel-destinations"
+      ]
+    },
+    {
+      "id": "deploy-staging",
+      "title": "Fix staging ids and deploy staging",
+      "status": "ready",
+      "why": "wrangler.jsonc still has REPLACE_WITH_STAGING_D1_ID and REPLACE_WITH_STAGING_KV_ID even though both resources exist.",
+      "how": "Replace with 982b3861-3f23-4a9d-a9f1-51ef242d27fd and d374eda525f74db1b4cdd7701d2f3867, then npm run deploy:staging.",
+      "blockedBy": []
+    },
+    {
+      "id": "provider-keys",
+      "title": "Add provider keys and verify one real pass",
+      "status": "ready",
+      "why": "Every engine without a key runs on a labelled stub. Real visibility numbers need real providers.",
+      "how": "node harness/cli.mjs secrets set app/OPENAI_API_KEY (and Anthropic, Gemini, Perplexity), then wrangler secret put; run one pass in the portal.",
+      "blockedBy": []
+    },
+    {
+      "id": "cf-ci-token",
+      "title": "Mint the CI token programmatically",
+      "status": "blocked",
+      "why": "GitHub Actions cannot use a local OAuth refresh token, so it still needs a scoped API token. cf creates it without any dashboard visit.",
+      "how": "node harness/cli.mjs cf token create --profile ci --apply, then add the value as the CLOUDFLARE_API_TOKEN repository secret.",
+      "blockedBy": [
+        "cf-login"
+      ],
+      "blocks": []
+    },
+    {
+      "id": "stripe-billing",
+      "title": "Finish Stripe billing in test mode",
+      "status": "blocked",
+      "why": "Billing waits on a Stripe sandbox. Test mode only; scripts/stripe-setup.mjs is run by the owner.",
+      "how": "Owner runs npm run stripe:setup; see DOCUMENTATION/stripe-billing.md.",
+      "blockedBy": []
+    },
+    {
+      "id": "pi-reboot-test",
+      "title": "Run the Pi reboot and mount-failure recovery test",
+      "status": "open",
+      "why": "Containers, mount and historical data have survived service restarts, but not a full reboot.",
+      "how": "Reboot pi5-dev; confirm /srv/nvme mount, geo-observability-monitoring.service, all targets and historical data.",
+      "blockedBy": []
+    },
+    {
+      "id": "memory-cgroup",
+      "title": "Enable the kernel memory cgroup controller",
+      "status": "open",
+      "why": "The Pi boots with cgroup_disable=memory, so Docker silently discards container memory limits.",
+      "how": "Remove cgroup_disable=memory from the boot config, reboot, verify /sys/fs/cgroup/cgroup.controllers contains memory and docker info reports limits.",
+      "blockedBy": []
+    },
+    {
+      "id": "visual-qa",
+      "title": "Visual QA the portal in a browser",
+      "status": "open",
+      "why": "Portal changes have not been checked at desktop, 375px and dark mode in a real browser.",
+      "how": "npm run db:migrate:local && npm run seed:demo:local && npm run dev:offline; open http://localhost:8787/app/",
+      "blockedBy": []
+    }
+  ],
+  "commands": {
+    "dev": "npm run db:migrate:local && npm run seed:demo:local && npm run dev:offline",
+    "check": "npm run check",
+    "e2e": "npm run test:e2e",
+    "deployStaging": "npm run deploy:staging",
+    "deployProduction": "npm run deploy:production",
+    "observabilitySmoke": "npm run test:observability",
+    "dashboard": "node harness/cli.mjs dashboard --open",
+    "cfObsEnsure": "node harness/cli.mjs cf obs ensure --apply",
+    "cfScopes": "node harness/cli.mjs cf scopes",
+    "cfLogin": "node harness/cli.mjs cf login",
+    "grafanaTunnel": "ssh -N -L 3000:127.0.0.1:3000 pi5-tail",
+    "prometheusTunnel": "ssh -N -L 19090:127.0.0.1:19090 pi5-tail",
+    "siteBuild": "npm run site:build",
+    "siteDeploy": "npm run site:deploy",
+    "dashboardPush": "node harness/cli.mjs dashboard --push",
+    "gatewaysList": "node harness/cli.mjs gateways list",
+    "gatewaysClassify": "node harness/cli.mjs gateways classify"
+  },
+  "docs": {
+    "readFirst": [
+      "CLAUDE.md",
+      "ARCHITECTURE/overview.md",
+      "ARCHITECTURE/API.md",
+      "PLANNING/phases.md",
+      "DOCUMENTATION/deploy.md",
+      "DOCUMENTATION/observability-pi5.md"
+    ],
+    "architecture": "ARCHITECTURE/overview.md",
+    "api": "ARCHITECTURE/API.md",
+    "phases": "PLANNING/phases.md",
+    "handoff": "AGENT-HANDOFF/HANDOFF.md",
+    "deploy": "DOCUMENTATION/deploy.md",
+    "billing": "SPECIFICATIONS/billing.md",
+    "billingSetup": "DOCUMENTATION/stripe-billing.md",
+    "observability": "DOCUMENTATION/observability-pi5.md",
+    "e2e": "DOCUMENTATION/e2e-verification.md"
+  }
+}

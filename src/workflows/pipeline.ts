@@ -14,6 +14,8 @@ export interface StoredAnswer extends Omit<EngineAnswer, "raw"> {
   r2Key: string;
   /** The prompt as asked, so scoring can ignore the answer restating it. */
   prompt?: string;
+  engineStartedAt?: number;
+  engineFinishedAt?: number;
 }
 
 export async function monthSpendMicros(tdb: TenantDB, month = nowIso().slice(0, 7)): Promise<number> {
@@ -68,6 +70,7 @@ export async function askAndStore(env: Env, job: RunJob): Promise<StoredAnswer> 
   const engine = getEngine(job.engine);
   if (!engine) throw new EngineError(`Unknown engine ${job.engine}`, false);
   const brands = await loadBrands(tdb, job.projectId);
+  const engineStartedAt = Date.now();
   const answer = await engine.ask(prompt.text, {
     env,
     tenantId: job.tenantId,
@@ -78,6 +81,7 @@ export async function askAndStore(env: Env, job: RunJob): Promise<StoredAnswer> 
     language: prompt.language,
     brands: brands.map((b) => ({ name: b.name, domains: b.domains, isOwn: b.isOwn })),
   });
+  const engineFinishedAt = Date.now();
   const r2Key = `tenants/${job.tenantId}/runs/${job.runDate}/${job.runId}.json`;
   await env.ANSWERS.put(
     r2Key,
@@ -85,7 +89,7 @@ export async function askAndStore(env: Env, job: RunJob): Promise<StoredAnswer> 
     { httpMetadata: { contentType: "application/json" }, customMetadata: { tenant: job.tenantId, run: job.runId } },
   );
   const { raw: _raw, ...rest } = answer;
-  return { ...rest, r2Key, prompt: prompt.text };
+  return { ...rest, r2Key, prompt: prompt.text, engineStartedAt, engineFinishedAt };
 }
 
 export interface Scored {
@@ -219,7 +223,7 @@ export async function persist(env: Env, job: RunJob, answer: StoredAnswer, score
     blobs: [job.projectId, job.engine, job.country, job.promptId, ownMention ? "mentioned" : "absent", answer.channel],
     doubles: [ownMention ? 1 : 0, ownMention?.rank ?? 0, ownMention?.sentiment ?? 0, cost, answer.citations.length],
   });
-  await exportRunSpan(env, job, answer, cost).catch(() => undefined);
+  await exportRunSpan(env, job, answer, cost);
 }
 
 export function runIdFor(promptId: string, engine: string, country: string, day: string): string {
