@@ -63,3 +63,21 @@ LANGSMITH_API_KEY=... npm run eval:judge -- --upload   # dataset `geo-judge` and
 ```
 
 The model is called on Workers AI with `CLOUDFLARE_API_TOKEN`, or with the local wrangler login when that is not set. Run it before changing `JUDGE_MODEL` or the judge prompt, and compare the two experiments in LangSmith. To add a case, add an example to the dataset file; `--upload` adds only the examples LangSmith does not have yet.
+
+## Judge instructions in Prompt Hub
+
+The task list in the judge prompt can be versioned in LangSmith and published to the Worker without a deploy.
+
+```bash
+LANGSMITH_API_KEY=... npm run prompt:judge -- push                         # save the built-in text as a commit of geo-judge-instructions
+LANGSMITH_API_KEY=... npm run prompt:judge -- pull --tag production          # print the tagged commit; changes nothing
+LANGSMITH_API_KEY=... npm run prompt:judge -- pull --apply --env staging     # publish it to staging
+npm run prompt:judge -- clear --env staging                                # go back to the built-in text
+```
+
+1. `push` once, then edit the prompt in LangSmith. Keep `{own_brand}` where the client's brand name belongs.
+2. Move the `production` tag (or another tag) to the commit you want.
+3. `pull --apply` writes that commit to the `CONFIG` KV namespace under `judge:instructions`, with its commit hash. The Worker reads it on each judge call, cached for five minutes.
+4. Run `npm run eval:judge` and compare with the previous experiment before applying to production.
+
+What cannot change from LangSmith: the opening line, the list of tracked brands and facts, the line that tells the judge to treat the answer as data, the answer tags and the reply schema. Those stay in `src/judge/prompt.ts`. If the stored text is missing, not text, empty or longer than 6,000 characters, or KV fails, the Worker uses the built-in instructions. The Worker never calls LangSmith for this, so a LangSmith outage cannot affect a run.

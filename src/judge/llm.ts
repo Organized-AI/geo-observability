@@ -1,7 +1,22 @@
 import type { Env } from "../env";
-import { SCHEMA, judgePrompt, normaliseJudge, type JudgeResult } from "./prompt";
+import { SCHEMA, judgePrompt, normaliseJudge, usableInstructions, type JudgeResult } from "./prompt";
 
 export { judgePrompt, normaliseJudge, type JudgeResult } from "./prompt";
+
+export const JUDGE_INSTRUCTIONS_KEY = "judge:instructions";
+
+/**
+ * Judge instructions published from LangSmith Prompt Hub by `npm run prompt:judge -- pull --apply`.
+ * Returns undefined, which means the built-in instructions, when nothing usable is stored or KV fails.
+ */
+export async function storedInstructions(env: Env): Promise<string | undefined> {
+  try {
+    const stored = await env.CONFIG.get<{ text?: unknown }>(JUDGE_INSTRUCTIONS_KEY, { type: "json", cacheTtl: 300 });
+    return usableInstructions(stored?.text) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export async function runJudge(
   env: Env,
@@ -16,7 +31,7 @@ export async function runJudge(
     const out = (await env.AI.run(
       env.JUDGE_MODEL as keyof AiModels,
       {
-        messages: [{ role: "user", content: judgePrompt(answer, brandNames, ownBrand, facts) }],
+        messages: [{ role: "user", content: judgePrompt(answer, brandNames, ownBrand, facts, await storedInstructions(env)) }],
         response_format: { type: "json_schema", json_schema: SCHEMA },
         max_tokens: 1200,
         temperature: 0,

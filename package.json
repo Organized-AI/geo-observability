@@ -25,6 +25,7 @@
     "test:observability": "node --experimental-strip-types scripts/observability-smoke.mjs",
     "test:scripts": "node --test test-scripts/*.test.mjs",
     "eval:judge": "node --experimental-strip-types --no-warnings scripts/langsmith-judge-eval.mjs",
+    "prompt:judge": "node --experimental-strip-types --no-warnings scripts/langsmith-prompt.mjs",
     "check": "npm run typecheck && npm run lint && npm run test && npm run test:harness && npm run test:scripts && npm run version:check && npm run infra:check && npm run build:docs && wrangler deploy --dry-run --outdir .tmp/dist && wrangler deploy --dry-run --env staging --outdir .tmp/dist-staging && wrangler deploy --dry-run --config edge/wrangler.jsonc --outdir .tmp/dist-edge",
     "version:check": "node scripts/version.mjs check",
     "release:prepare": "node scripts/version.mjs prepare",
