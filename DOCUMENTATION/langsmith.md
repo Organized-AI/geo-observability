@@ -43,3 +43,23 @@ Run one pass in the portal, then open the project in LangSmith. Each run should 
 `src/lib/otel.ts` posts OTLP/HTTP JSON to `<LANGSMITH_ENDPOINT>/otel/v1/traces` with the `x-api-key` and `Langsmith-Project` headers. Trace and span ids are derived from the run, so a Workflow step that runs twice sends the same span again instead of a new one. The export is best effort: it has a short timeout, never follows a redirect, and a failure never fails a run. Failures appear in Workers logs as `langsmith_export_failed` with a reason and, for HTTP errors, the status. The key, the address and the response body are never logged.
 
 LangSmith drops a span whose parent never arrives. The parent `geo.run` span is sent last, when the Workflow finishes, so a Workflow that is terminated before its last step leaves no trace in LangSmith.
+
+## Judge evaluation
+
+`npm run eval:judge` scores the judge against `evals/judge-dataset.json` with the same prompt, schema and reply parser the Worker uses (`src/judge/prompt.ts`). The examples use invented brands, so no client data is involved.
+
+| Score | Checks |
+|---|---|
+| `valid_reply` | The reply parsed into the judge's shape |
+| `sentiment_direction` | Each expected brand landed on the right side of neutral (60 and above positive, 40 and below negative) |
+| `other_brands_recall` | The untracked brands the answer recommends were found |
+| `no_tracked_in_other` | No tracked brand was listed as a new brand |
+| `claim_verdicts` | Claims the client's facts settle got `matches` or `conflicts` |
+
+```bash
+npm run eval:judge                                    # local table, nothing uploaded
+npm run eval:judge -- --model @cf/meta/llama-3.1-8b-instruct
+LANGSMITH_API_KEY=... npm run eval:judge -- --upload   # dataset `geo-judge` and one experiment in LangSmith
+```
+
+The model is called on Workers AI with `CLOUDFLARE_API_TOKEN`, or with the local wrangler login when that is not set. Run it before changing `JUDGE_MODEL` or the judge prompt, and compare the two experiments in LangSmith. To add a case, add an example to the dataset file; `--upload` adds only the examples LangSmith does not have yet.
