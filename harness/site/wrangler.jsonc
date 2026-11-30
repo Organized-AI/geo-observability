@@ -1,0 +1,26 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "geo-harness",
+  "main": "src/index.js",
+  "compatibility_date": "2026-08-20",
+  "workers_dev": true,
+
+  // Built by `node harness/site/build.mjs`:
+  //   index.html   harness knowledge page (generated docs + git log)
+  //   tokens.html  Token District dashboard (reuses harness/dashboard assets)
+  "assets": {
+    "directory": ".build/public",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/api/*", "/healthz"]
+  },
+
+  "observability": { "enabled": true, "logs": { "enabled": true, "head_sampling_rate": 1 } },
+
+  // Latest token/AI Gateway snapshot pushed by the operator machine.
+  "kv_namespaces": [{ "binding": "HARNESS_STATE", "id": "4f6763eb47af4239b517ea2e98995db9" }]
+
+  // Secret: PUSH_TOKEN — bearer token for POST /api/push, stored in the harness
+  // credential store as harness/PUSH_TOKEN. Never in this file.
+}

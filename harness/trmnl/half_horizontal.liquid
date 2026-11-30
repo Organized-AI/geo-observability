@@ -1,0 +1,23 @@
+<style>
+  .fh{width:100%;height:100%;padding:8px 12px;font-family:"Inter",system-ui,sans-serif;color:#000;background:#fff;box-sizing:border-box}
+  .fh-head{display:flex;justify-content:space-between;font-weight:800;font-size:16px;border-bottom:2px solid #000;padding-bottom:3px}
+  .fh table{width:100%;border-collapse:collapse;margin-top:4px;font-size:14px}
+  .fh td{padding:3px 4px;border-bottom:1px solid #000}
+  .fh td.r{text-align:right;font-weight:700}
+  .fh-badge{font-size:11px;font-weight:800;text-transform:uppercase;padding:0 4px;border:2px solid #000;border-radius:3px}
+  .fh-badge--warn,.fh-badge--crit,.fh-badge--stale{background:#000;color:#fff}
+</style>
+<div class="fh">
+  <div class="fh-head"><span>{{ title }} · {{ headline }}</span><span>{{ updated }}</span></div>
+  <table>
+    {% for host in hosts %}
+    <tr>
+      <td><b>{{ host.name }}</b></td>
+      <td><span class="fh-badge fh-badge--{{ host.state }}">{{ host.state }}</span></td>
+      {% for disk in host.disks %}{% if disk.label != "SD" %}<td class="r">{{ disk.label }} {{ disk.free_pct }}% · {{ disk.free }}</td>{% endif %}{% endfor %}
+      <td class="r">mem {{ host.mem }}</td>
+      <td class="r">up {{ host.uptime }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
